@@ -863,7 +863,7 @@ async function transportSeek(position: number): Promise<void> {
  */
 let broadcastChain: Promise<void> = Promise.resolve();
 
-function broadcastNextUp(): Promise<void> {
+function broadcastNextUp(force = false): Promise<void> {
   broadcastChain = broadcastChain.then(async () => {
     try {
       const queue = await TrackPlayer.getQueue();
@@ -879,8 +879,16 @@ function broadcastNextUp(): Promise<void> {
         const upcoming = queue[index + 1] ?? (repeat === RepeatMode.Queue && queue.length > 1 ? queue[0] : undefined);
         label = upcoming?.title ? `Next: ${upcoming.title}` : 'End of queue';
       }
-      if (queue[index].album !== label) {
-        await TrackPlayer.updateMetadataForTrack(index, { album: label });
+      const current = queue[index];
+      if (force || current.album !== label) {
+        // The player replaces ALL metadata on every update, so anything left out (like the
+        // artwork) is wiped from the lock screen. Always send the whole set.
+        await TrackPlayer.updateMetadataForTrack(index, {
+          title: current.title,
+          artist: current.artist,
+          album: label,
+          artwork: current.artwork,
+        });
       }
     } catch (error) {
       console.warn('Could not update the next-up display', error);
@@ -912,6 +920,7 @@ async function syncQueueMetadata(track: LibraryTrack): Promise<void> {
         artist: track.artist,
         artwork: track.artwork ?? undefined,
       });
+      void broadcastNextUp(true);
     }
   } catch (error) {
     console.warn('Could not update queue metadata', error);
